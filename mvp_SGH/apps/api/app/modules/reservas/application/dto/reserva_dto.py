@@ -19,6 +19,7 @@ class CrearReservaDTO(BaseModel):
     precio_total: float = Field(ge=0)
     moneda: str = "PEN"
     notas: Optional[str] = None
+    numero_huespedes: int = Field(default=1, ge=1, le=10)
 
 
 class ReservaResponseDTO(BaseModel):
@@ -34,6 +35,7 @@ class ReservaResponseDTO(BaseModel):
     notas: Optional[str]
     created_at: datetime
     updated_at: datetime
+    numero_huespedes: int = 1
 
     @classmethod
     def from_entity(cls, reserva: Reserva) -> "ReservaResponseDTO":
@@ -50,4 +52,5 @@ class ReservaResponseDTO(BaseModel):
             notas=reserva.notas,
             created_at=reserva.created_at,
             updated_at=reserva.updated_at,
+            numero_huespedes=reserva.numero_huespedes,
         )

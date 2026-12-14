@@ -32,6 +32,20 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "RS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
+    JWT_SECRET: str = ""
+
+    # Correo transaccional (SMTP). Desactivado hasta configurar credenciales.
+    SMTP_ENABLED: bool = False
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_FROM_NAME: str = "Hotel Sumaq"
+    SMTP_USE_SSL: bool = False
+    SMTP_USE_STARTTLS: bool = True
+    GUEST_WEB_URL: str = ""
+
     # Multi-tenant
     TENANT_HEADER: str = "X-Tenant-ID"
 

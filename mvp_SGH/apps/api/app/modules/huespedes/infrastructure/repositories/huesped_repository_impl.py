@@ -39,6 +39,8 @@ class HuespedRepositoryImpl(IHuespedRepository):
             id=huesped.id,
             tenant_id=huesped.tenant_id,
             nombre=huesped.nombre,
+            correo=huesped.correo,
+            telefono=huesped.telefono,
             activo=huesped.activo,
             created_at=huesped.created_at,
         )
@@ -55,4 +57,6 @@ class HuespedRepositoryImpl(IHuespedRepository):
             nombre=model.nombre,
             activo=model.activo,
             created_at=model.created_at,
+            correo=model.correo,
+            telefono=model.telefono,
         )

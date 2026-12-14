@@ -126,3 +126,44 @@ def test_rechazar_reserva_con_huesped_inexistente(client):
     )
 
     assert respuesta.status_code == 404
+
+
+def test_permitir_reserva_contigua_sin_noche_compartida(client):
+    """[01–05) y [05–08) no se solapan: la salida es exclusiva."""
+    tenant = str(uuid4())
+    headers = {"X-Tenant-ID": tenant}
+    primera = payload()
+    primera["huesped_id"] = registrar_huesped(client, tenant)
+
+    contigua = payload()
+    contigua["habitacion_id"] = primera["habitacion_id"]
+    contigua["huesped_id"] = primera["huesped_id"]
+    contigua["fecha_entrada"] = primera["fecha_salida"]
+    contigua["fecha_salida"] = "2030-12-08"
+
+    assert client.post("/api/v1/reservas/", headers=headers, json=primera).status_code == 201
+    assert client.post("/api/v1/reservas/", headers=headers, json=contigua).status_code == 201
+
+
+def test_permitir_misma_habitacion_si_la_anterior_fue_cancelada(client):
+    """Cancelada no bloquea inventario: se puede volver a reservar las mismas fechas."""
+    from app.modules.reservas.domain.entities.reserva import EstadoReserva
+    from app.modules.reservas.presentation.dependencies import get_reserva_repository
+    from app.main import app
+
+    tenant = str(uuid4())
+    headers = {"X-Tenant-ID": tenant}
+    datos = payload()
+    datos["huesped_id"] = registrar_huesped(client, tenant)
+
+    creada = client.post("/api/v1/reservas/", headers=headers, json=datos)
+    assert creada.status_code == 201
+    reserva_id = creada.json()["id"]
+
+    # Marca cancelada vía el fake inyectado en conftest (mismo dict en memoria).
+    repo = app.dependency_overrides[get_reserva_repository]()
+    reserva = repo.reservas[__import__("uuid").UUID(reserva_id)]
+    reserva.estado = EstadoReserva.CANCELADA
+
+    segunda = client.post("/api/v1/reservas/", headers=headers, json=datos)
+    assert segunda.status_code == 201

@@ -5,8 +5,10 @@ Rutas HTTP del módulo de Reservas - MVP
 from typing import List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Depends, status
 
+from app.modules.hotel.security import tenant
+from app.modules.reservas.presentation.dependencies import cotizar
 from app.common.exceptions import DomainError, domain_error_to_http
 from app.modules.reservas.application.dto.reserva_dto import CrearReservaDTO
 from app.modules.reservas.application.use_cases.crear_reserva import CrearReservaUseCase
@@ -28,7 +30,8 @@ router = APIRouter()
 )
 async def crear_reserva(
     payload: CrearReservaRequest,
-    x_tenant_id: UUID = Header(..., alias="X-Tenant-ID"),
+    x_tenant_id: UUID = Depends(tenant),
+    precio: float = Depends(cotizar),
     use_case: CrearReservaUseCase = Depends(get_crear_reserva_use_case),
 ):
     """Crea una reserva atómica verificando disponibilidad de la habitación."""
@@ -38,9 +41,10 @@ async def crear_reserva(
             huesped_id=payload.huesped_id,
             fecha_entrada=payload.fecha_entrada,
             fecha_salida=payload.fecha_salida,
-            precio_total=payload.precio_total,
+            precio_total=precio,
             moneda=payload.moneda,
             notas=payload.notas,
+            numero_huespedes=payload.numero_huespedes,
         )
         result = await use_case.execute(dto, tenant_id=x_tenant_id)
         return result
@@ -54,7 +58,7 @@ async def crear_reserva(
     summary="Listar reservas del tenant",
 )
 async def listar_reservas(
-    x_tenant_id: UUID = Header(..., alias="X-Tenant-ID"),
+    x_tenant_id: UUID = Depends(tenant),
     skip: int = 0,
     limit: int = 50,
     repo: IReservaRepository = Depends(get_reserva_repository),
@@ -75,6 +79,7 @@ async def listar_reservas(
             notas=r.notas,
             created_at=r.created_at,
             updated_at=r.updated_at,
+            numero_huespedes=r.numero_huespedes,
         )
         for r in reservas
     ]
@@ -87,7 +92,7 @@ async def listar_reservas(
 )
 async def obtener_reserva(
     reserva_id: UUID,
-    x_tenant_id: UUID = Header(..., alias="X-Tenant-ID"),
+    x_tenant_id: UUID = Depends(tenant),
     repo: IReservaRepository = Depends(get_reserva_repository),
 ):
     """Obtiene una reserva específica del tenant."""
@@ -108,4 +113,5 @@ async def obtener_reserva(
         notas=reserva.notas,
         created_at=reserva.created_at,
         updated_at=reserva.updated_at,
+        numero_huespedes=reserva.numero_huespedes,
     )

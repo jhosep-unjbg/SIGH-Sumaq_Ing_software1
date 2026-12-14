@@ -34,6 +34,7 @@ class Reserva:
     notas: Optional[str] = None
     created_at: datetime = field(default_factory=datetime.utcnow)
     updated_at: datetime = field(default_factory=datetime.utcnow)
+    numero_huespedes: int = 1
 
     @staticmethod
     def crear(
@@ -45,11 +46,14 @@ class Reserva:
         precio_total: float,
         moneda: str = "PEN",
         notas: Optional[str] = None,
+        numero_huespedes: int = 1,
     ) -> "Reserva":
         if fecha_salida <= fecha_entrada:
             raise ValueError("La fecha de salida debe ser posterior a la fecha de entrada")
         if precio_total < 0:
             raise ValueError("El precio total no puede ser negativo")
+        if numero_huespedes < 1:
+            raise ValueError("Debe registrarse al menos un huésped")
 
         return Reserva(
             id=uuid4(),
@@ -62,6 +66,7 @@ class Reserva:
             precio_total=precio_total,
             moneda=moneda,
             notas=notas,
+            numero_huespedes=numero_huespedes,
         )
 
     def confirmar(self) -> None:

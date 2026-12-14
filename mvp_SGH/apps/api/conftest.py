@@ -11,7 +11,12 @@ os.environ.setdefault(
     "postgresql+asyncpg://test:test@localhost:5432/test",
 )
 
+from fastapi import Header
 from app.main import app
+from app.infrastructure.database import get_db_session
+from app.modules.hotel.security import tenant
+from app.modules.reservas.presentation.dependencies import cotizar
+from app.modules.reservas.presentation.schemas import CrearReservaRequest
 from app.modules.huespedes.domain.entities.huesped import Huesped
 from app.modules.huespedes.presentation.dependencies import (
     get_huesped_repository as get_huespedes_repository,
@@ -107,6 +112,19 @@ class FakeReservaRepository:
         )
 
 
+def fake_tenant(x: UUID = Header(..., alias="X-Tenant-ID")) -> UUID:
+    return x
+
+
+def fake_cotizar(payload: CrearReservaRequest) -> float:
+    return payload.precio_total or 0
+
+
+class FakeSession:
+    async def execute(self, _):
+        return None
+
+
 @pytest.fixture
 def client():
     huesped_repository = FakeHuespedRepository()
@@ -116,6 +134,10 @@ def client():
         lambda: huesped_repository
     )
     app.dependency_overrides[get_reserva_repository] = lambda: reserva_repository
+
+    app.dependency_overrides[tenant] = fake_tenant
+    app.dependency_overrides[cotizar] = fake_cotizar
+    app.dependency_overrides[get_db_session] = lambda: FakeSession()
 
     try:
         with TestClient(app) as test_client:

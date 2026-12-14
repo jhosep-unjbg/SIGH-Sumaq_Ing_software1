@@ -9,7 +9,8 @@ from contextlib import asynccontextmanager
 from typing import AsyncGenerator, Awaitable, Callable, Dict, List, Optional
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
+from sqlalchemy import text
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -21,7 +22,7 @@ from app.common.observability import (
     configure_operational_logging,
 )
 from app.config.settings import settings
-from app.infrastructure.database import engine
+from app.infrastructure.database import engine, get_db_session
 
 logger = configure_operational_logging()
 
@@ -124,7 +125,11 @@ async def handle_http_exception(
     request_id = getattr(request.state, "request_id", None) or str(uuid4())
     return JSONResponse(
         status_code=error.status_code,
-        content=_error_payload(error.status_code, request_id),
+        content=_error_payload(
+            error.status_code,
+            request_id,
+            [{"detail": str(error.detail)}] if error.status_code == 409 else None,
+        ),
         headers={**(error.headers or {}), REQUEST_ID_HEADER: request_id},
     )
 
@@ -222,5 +227,9 @@ app.include_router(api_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["Health"])
-async def health_check():
+async def health_check(db=Depends(get_db_session)):
+    try:
+        await db.execute(text("SELECT 1"))
+    except Exception:
+        raise StarletteHTTPException(503)
     return {"status": "ok", "service": "sumaq-api", "version": "1.0.0"}

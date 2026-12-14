@@ -10,6 +10,8 @@ from app.modules.huespedes.infrastructure.persistence import models as huesped_m
 from app.modules.reservas.infrastructure.persistence import models as reserva_models
 
 
+from app.modules.hotel import models as hotel_models  # noqa: F401
+
 config = context.config
 target_metadata = Base.metadata
 if any(

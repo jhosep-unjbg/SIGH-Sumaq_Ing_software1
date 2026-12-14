@@ -1,0 +1,31 @@
+services:
+  db: {restart: unless-stopped}
+  api: {restart: unless-stopped}
+  web: {restart: unless-stopped}
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMINIO:?defina DOMINIO} --to web:80
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+    depends_on: [web]
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    env_file: ../../.env
+    volumes: [./backups:/backups]
+    depends_on: {db: {condition: service_healthy}}
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/sumaq_$$(date +%F_%H%M).dump
+          if PGPASSWORD=$$POSTGRES_PASSWORD pg_dump -h db -U $$POSTGRES_USER -Fc $$POSTGRES_DB > $$f.tmp; then
+            mv $$f.tmp $$f
+            find /backups -name '*.dump' -mtime +7 -delete
+            sleep 86400
+          else
+            rm -f $$f.tmp; sleep 300
+          fi
+        done
+volumes: {caddy: {}}

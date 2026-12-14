@@ -19,7 +19,12 @@ class CrearHuespedUseCase:
         tenant_id: UUID,
     ) -> HuespedResponseDTO:
         try:
-            huesped = Huesped.crear(tenant_id=tenant_id, nombre=dto.nombre)
+            huesped = Huesped.crear(
+                tenant_id=tenant_id,
+                nombre=dto.nombre,
+                correo=dto.correo,
+                telefono=dto.telefono,
+            )
         except ValueError as error:
             raise DomainError(str(error)) from error
 
@@ -30,4 +35,6 @@ class CrearHuespedUseCase:
             nombre=guardado.nombre,
             activo=guardado.activo,
             created_at=guardado.created_at,
+            correo=guardado.correo,
+            telefono=guardado.telefono,
         )

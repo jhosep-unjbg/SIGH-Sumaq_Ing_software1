@@ -2,7 +2,11 @@
 Inyección de dependencias del módulo de Reservas - MVP
 """
 
-from fastapi import Depends
+from uuid import UUID
+from fastapi import Depends, HTTPException
+from app.modules.hotel.models import Habitacion, Tipo
+from app.modules.hotel.security import tenant
+from app.modules.reservas.presentation.schemas import CrearReservaRequest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.database import get_db_session
@@ -34,3 +38,19 @@ def get_crear_reserva_use_case(
     huesped_repo: IHuespedRepository = Depends(get_huesped_repository),
 ) -> CrearReservaUseCase:
     return CrearReservaUseCase(reserva_repo=repo, huesped_repo=huesped_repo)
+
+
+async def cotizar(
+    payload: CrearReservaRequest,
+    tenant_id: UUID = Depends(tenant),
+    db: AsyncSession = Depends(get_db_session),
+) -> float:
+    """Precio = noches x tarifa; la habitación debe ser operable."""
+    h = await db.get(Habitacion, payload.habitacion_id)
+    if not h or h.tenant_id != tenant_id or h.estado in ("mantenimiento", "fuera_de_servicio"):
+        raise HTTPException(404, "Habitación no operable")
+    tipo = await db.get(Tipo, h.tipo_id)
+    if payload.numero_huespedes > tipo.capacidad:
+        raise HTTPException(422, "La habitación no tiene capacidad para esa cantidad de huéspedes")
+    noches = max((payload.fecha_salida - payload.fecha_entrada).days, 0)
+    return float(tipo.tarifa_noche * noches)

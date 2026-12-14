@@ -77,6 +77,7 @@ class CrearReservaUseCase:
                 precio_total=dto.precio_total,
                 moneda=dto.moneda,
                 notas=dto.notas,
+                numero_huespedes=dto.numero_huespedes,
             )
         except ValueError as error:
             raise DomainError(str(error)) from error

@@ -6,6 +6,8 @@ from uuid import UUID
 @dataclass(frozen=True)
 class CrearHuespedDTO:
     nombre: str
+    correo: str | None = None
+    telefono: str | None = None
 
 
 @dataclass(frozen=True)
@@ -15,3 +17,5 @@ class HuespedResponseDTO:
     nombre: str
     activo: bool
     created_at: datetime
+    correo: str | None = None
+    telefono: str | None = None

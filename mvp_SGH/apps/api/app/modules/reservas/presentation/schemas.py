@@ -14,9 +14,10 @@ class CrearReservaRequest(BaseModel):
     huesped_id: UUID
     fecha_entrada: date
     fecha_salida: date
-    precio_total: float = Field(ge=0, description="Precio total en la moneda indicada")
+    precio_total: Optional[float] = Field(default=None, description="Ignorado: lo calcula el servidor")
     moneda: str = Field(default="PEN", max_length=3)
     notas: Optional[str] = None
+    numero_huespedes: int = Field(default=1, ge=1, le=10)
 
     model_config = {
         "json_schema_extra": {
@@ -25,7 +26,7 @@ class CrearReservaRequest(BaseModel):
                 "huesped_id": "b2c3d4e5-f6a7-8901-bcde-f12345678901",
                 "fecha_entrada": "2026-11-15",
                 "fecha_salida": "2026-11-18",
-                "precio_total": 450.00,
+                "numero_huespedes": 2,
                 "moneda": "PEN",
                 "notas": "Llegada tarde"
             }
@@ -46,3 +47,4 @@ class ReservaResponse(BaseModel):
     notas: Optional[str]
     created_at: datetime
     updated_at: datetime
+    numero_huespedes: int = 1

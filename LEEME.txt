@@ -1,0 +1,16 @@
+SUMAQ / SIGH — Paquete de cierre
+================================
+
+1. Empiece por:  GUIA_LO_QUE_FALTA_Y_COMO_TERMINAR.md
+2. Análisis técnico: README_DESPLIEGUE.md
+3. Código de trabajo (sin .git, con anti-solape): SIGH-Sumaq_Ing_software1-m3/
+4. Archivo original del repo: SIGH-Sumaq_Ing_software1-m3.rar
+
+El anti-solape de reservas ya está implementado en el código de la carpeta 3
+(migración 20261214_0002 + manejo de IntegrityError). Aplique:
+
+  docker compose exec api alembic upgrade head
+
+Formato: este archivo es ZIP (compatible universal). No hay herramienta
+"rar" de creación en el entorno de empaquetado; el .rar incluido es el
+original del proyecto.

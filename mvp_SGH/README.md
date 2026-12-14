@@ -192,6 +192,42 @@ docker compose config --quiet
 docker compose up --build -d
 ```
 
+Este Compose es para desarrollo: monta el código local y usa `--reload`. La imagen de API se construye desde `apps/api/.dockerignore` y corre con un usuario sin privilegios.
+
+Para iniciar el stack desde la imagen, sin montar el código ni activar recarga automática, usa el Compose de ejecución:
+
+```powershell
+docker compose -f docker-compose.prod.yml config --quiet
+$env:IMAGE_TAG = "0.1.0"
+$env:IMAGE_REPOSITORY = "docker.io/USUARIO/sumaq-api"
+docker compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml ps
+Invoke-RestMethod http://localhost:8000/health
+docker compose -f docker-compose.prod.yml logs --tail 100 api
+```
+
+Reemplaza `USUARIO` por tu usuario real del registry. La API espera a que PostgreSQL supere `pg_isready`; Compose también consulta `/health` para comprobar la API. Para publicar después de autenticarte con `docker login`, usa:
+
+```powershell
+docker compose -f docker-compose.prod.yml push api
+docker image inspect --format='{{index .RepoDigests 0}}' "$env:IMAGE_REPOSITORY`:$env:IMAGE_TAG"
+```
+
+Guarda el digest que devuelve el segundo comando como evidencia de trazabilidad. No guardes credenciales del registry ni valores reales de `.env` en archivos versionados. Las etiquetas de Python, PostgreSQL y paquetes siguen rangos/versiones de upstream; para builds idénticos a largo plazo, aún se debe fijar dependencias con un lockfile y fijar imágenes base por digest.
+
+Aplica las migraciones de la base después del primer arranque, desde `infra/docker`:
+
+```powershell
+docker compose -f docker-compose.prod.yml exec api alembic upgrade head
+```
+
+Para detener los servicios sin borrar los datos persistidos:
+
+```powershell
+docker compose -f docker-compose.prod.yml down
+```
+
 Si ya existe un volumen PostgreSQL creado con otras credenciales, conserva en tu `.env` local el usuario y la contraseña con que se inicializó ese volumen. Cambiar las variables no modifica las credenciales de una base ya inicializada.
 
 La API requiere `DATABASE_URL` y falla durante la carga de configuración si falta o está vacía. Las pruebas de API usan repositorios falsos y no requieren una base PostgreSQL. Las tablas se crean mediante Alembic; después de iniciar los servicios y desde `infra/docker`, aplica las migraciones:
@@ -248,3 +284,15 @@ python -m pytest tests/test_observability.py -q
 
 Proyecto privado — Sistema SUMAQ Hotel  
 Todos los derechos reservados.
+
+## Web pública de reservas para huéspedes
+
+La página en `apps/web-huespedes` permite consultar disponibilidad, tarifas y enviar una solicitud de reserva pendiente de confirmación. Guarda nombre, correo, teléfono y cantidad de huéspedes; la consola del personal muestra estos datos en la lista de reservas. Las fotos de `assets` son las imágenes proporcionadas para la página.
+
+Desde `infra/docker`, levanta el stack con `docker compose up --build -d` y ejecuta `docker compose exec api python -m scripts.seed` si aún no hay datos de demostración. Abre `http://localhost:8082`; desde otro dispositivo de la misma red usa `http://IP-DEL-SERVIDOR:8082` y permite el puerto 8081 en el firewall. Para acceso desde internet, configura dominio y HTTPS.
+
+### Correos de reserva (opcional)
+
+El sistema puede enviar al huésped un comprobante al solicitar la reserva y un aviso cuando recepción la confirme. Para activarlo, configura en `.env` `SMTP_ENABLED=true`, `SMTP_USERNAME`, `SMTP_PASSWORD` y `SMTP_FROM_EMAIL`. Con Gmail, usa una contraseña de aplicación del remitente; no uses ni compartas la contraseña normal de la cuenta. `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587` y `SMTP_USE_STARTTLS=true` son los valores habituales para Gmail. `GUEST_WEB_URL` puede contener la dirección pública de la web para incluir un enlace al seguimiento.
+
+El envío está desactivado por defecto. Si el correo no se puede entregar, la reserva se guarda igualmente y el huésped puede consultar el estado desde la web. No guardes credenciales en Git ni las compartas por el chat.
