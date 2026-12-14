@@ -1,57 +1,43 @@
-# Estilo de código de SUMAQ
+# Guía de Estilo de Código (CODE_STYLE) — Sistema Hotelero SUMAQ
 
-## Propósito
+Este documento establece las convenciones de estilo, estándares de programación y buenas prácticas de **Clean Code** obligatorias para el proyecto **SUMAQ**[cite: 1, 11]. Todo código subido mediante Pull Request al repositorio debe cumplir con estas pautas para garantizar su mantenibilidad, legibilidad y calidad[cite: 1, 5, 87].
 
-Este documento define las convenciones básicas de código para el MVP de la API REST del Sistema de Gestión Hotelera SUMAQ.
+---
 
-## Lenguaje y formato
+## Stack Tecnológico del Proyecto
 
-- El backend está desarrollado en Python.
-- Usar cuatro espacios para la indentación.
-- Mantener líneas legibles y evitar instrucciones demasiado extensas.
-- Separar clases y funciones con líneas en blanco.
-- Ordenar los imports en este orden:
-  1. Librería estándar de Python.
-  2. Librerías externas.
-  3. Módulos internos de la aplicación.
-- Eliminar imports que no se utilicen.
+* **Backend:** PHP 8.2 | Framework CodeIgniter 4
+* **Frontend:** JavaScript / TypeScript | Framework Vue.js 3 (SPA)
+* **Base de Datos:** MySQL 8.0 (`utf8mb4`)[cite: 90]
+* **Estándar de Formato:** PSR-12 (PHP) / ESLint + Prettier (Vue/JS)
 
-## Nombres
+---
 
-- Usar `PascalCase` para nombres de clases, por ejemplo `CrearReservaUseCase`.
-- Usar `snake_case` para funciones, variables y archivos, por ejemplo `crear_reserva.py`.
-- Usar nombres descriptivos que expresen la intención.
-- Usar mayúsculas y guiones bajos para constantes, por ejemplo `MENSAJE_ERROR`.
+## Principios Generales de Clean Code
 
-## Funciones y clases
+1. **Responsabilidad Única (SRP):** Cada clase, función o componente debe tener una única razón para cambiar[cite: 1, 3]. Separa estrictamente la lógica de negocio, controladores y acceso a datos[cite: 3].
+2. **Nombres Significativos:** Usa nombres expresivos y en inglés o español técnico coherente (preferencia en español para el dominio de negocio hotelero: `reserva`, `huesped`, `habitacion`)[cite: 1, 3, 91].
+3. **Funciones Pequeñas:** Las funciones no deben superar las 20-30 líneas de código[cite: 1, 3]. Una función debe realizar una sola acción y hacerla bien[cite: 1, 3].
+4. **No Te Repitas (DRY):** Centraliza reglas complejas (como el cálculo de tarifas por temporada o validaciones de *overbooking*) en servicios o modelos reutilizables[cite: 1, 3, 13].
+5. **Manejo Explicito de Errores:** Devuelve respuestas estructuradas HTTP/JSON claras para errores de validación o del negocio; no uses retornos ambiguos como `false` o `0`[cite: 1, 3, 4].
+6. **Cero Credenciales:** Prohibido incluir tokens, contraseñas, URLs de BD o archivos `.env` en el código fuente[cite: 5, 7].
 
-- Cada función debe tener una responsabilidad clara.
-- Mantener las funciones enfocadas y fáciles de leer.
-- Agregar anotaciones de tipos cuando ayuden a entender entradas y resultados.
-- Usar docstrings para explicar el propósito de módulos, clases y funciones públicas.
-- Evitar duplicar reglas de negocio.
+---
 
-## Organización por capas
+## 🐘 Backend: PHP 8.2 & CodeIgniter 4
 
-Los módulos de la API se organizan en las siguientes capas:
+### 1. Convenciones de Nombres
+* **Clases y Controladores:** `PascalCase` (Ejemplo: `ReservaController`, `HuespedModel`)[cite: 91].
+* **Métodos y Funciones:** `camelCase` (Ejemplo: `obtenerDisponibilidad()`, `cancelarReserva()`)[cite: 91].
+* **Variables:** `camelCase` (Ejemplo: `$habitacionId`, `$montoTotal`).
+* **Constantes:** `UPPER_SNAKE_CASE` (Ejemplo: `ESTADO_RESERVADO`, `TARIFA_BASE`).
+* **Archivos PHP:** Mismo nombre de la clase expuesta, respetando `PascalCase.php`.
 
-- `domain/`: entidades y reglas de negocio.
-- `application/`: casos de uso y coordinación de operaciones.
-- `infrastructure/`: repositorios y adaptadores concretos.
-- `presentation/`: rutas HTTP, esquemas y dependencias.
-- `tests/`: pruebas del módulo.
+### 2. Estándar de Código (PSR-12)
+* Activa siempre el tipado estricto en la primera línea de cada archivo PHP:
+  ```php
+  <?php
 
-Las reglas de negocio pertenecen al dominio. Las rutas HTTP deben recibir y devolver datos y delegar las operaciones a los casos de uso.
+  declare(strict_types=1);
 
-## Errores
-
-- Validar las reglas de negocio en la capa correspondiente.
-- Manejar errores esperados con excepciones claras.
-- Evitar ocultar errores con bloques `except` demasiado amplios.
-- No incluir contraseñas, tokens u otros datos sensibles en mensajes o registros.
-
-## Cambios
-
-- Mantener el estilo existente cuando se modifique un archivo.
-- Revisar los cambios antes de crear un commit.
-- Ejecutar las comprobaciones disponibles y documentar sus resultados reales.
+  namespace App\Controllers;
