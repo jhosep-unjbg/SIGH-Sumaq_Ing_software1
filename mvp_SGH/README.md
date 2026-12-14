@@ -1,5 +1,7 @@
 # SUMAQ Hotel — Sistema de Gestión Hotelera
 
+> Para clonar, configurar y ejecutar el MVP en Docker, sigue la [guía paso a paso](README_GENERAR_PROYECTO.md).
+
 **API REST Centralizada · Arquitectura Híbrida SaaS Multi-Tenant**
 
 ---
