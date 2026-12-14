@@ -33,3 +33,6 @@ Thumbs.db
 # Secrets
 keys/
 *.pem
+
+# Copias de seguridad locales
+*.bak

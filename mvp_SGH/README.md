@@ -174,14 +174,152 @@ La arquitectura y los patrones aplicados mejoran significativamente las métrica
 
 ---
 
+
 ## Estado Actual
 
-> Este repositorio contiene la **especificación arquitectónica**, diagramas y un esqueleto de código de la API.  
-> Las aplicaciones web, la app móvil, la API productiva y la base de datos aún se encuentran en fase de implementación.
+> El proyecto cuenta con un MVP de backend ejecutable localmente mediante Docker Compose. La API FastAPI, PostgreSQL y Nginx se encuentran configurados y se han verificado sus conexiones y endpoints de salud. La implementación de los demás componentes del sistema continúa en desarrollo. Este entorno local no representa todavía un despliegue productivo.
+
+---
+
+## Configuración y despliegue local (Integrante 2)
+
+El entorno local utiliza Docker Compose para ejecutar tres servicios independientes:
+
+- **API:** aplicación FastAPI mediante Uvicorn.
+- **Base de datos:** PostgreSQL 16.
+- **Gateway:** Nginx como proxy inverso de la API.
+
+### Requisitos previos
+
+- Docker Desktop instalado y en ejecución.
+- Docker Compose disponible mediante `docker compose`.
+- Git para obtener el repositorio.
+
+### Preparación de variables de entorno
+
+Desde la raíz del proyecto, crear el archivo `.env` a partir de la plantilla:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Editar `.env` y configurar las credenciales del entorno local. Se recomienda utilizar una contraseña segura.
+
+El archivo `.env` contiene información local y no debe subirse al repositorio. Para compartir la estructura de variables se utiliza `.env.example`.
+
+### Servicios y puertos
+
+| Servicio | Tecnología | Puerto externo predeterminado |
+|---|---|---:|
+| API | FastAPI / Uvicorn | 8000 |
+| Base de datos | PostgreSQL 16 | 5432 |
+| Gateway | Nginx | 80 |
+
+Los puertos externos se pueden modificar mediante las variables `API_PORT`, `POSTGRES_PORT` y `NGINX_PORT`, respectivamente. Los puertos internos de los contenedores permanecen en 8000, 5432 y 80.
+
+### Validar la configuración
+
+Desde la raíz del repositorio, ejecutar:
+
+```powershell
+docker compose --env-file .\.env -f .\infra\docker\docker-compose.yml config --quiet
+```
+
+El comando debe finalizar sin errores.
+
+### Construir e iniciar los servicios
+
+```powershell
+docker compose --env-file .\.env -f .\infra\docker\docker-compose.yml up -d --build
+```
+
+Consultar el estado de los contenedores:
+
+```powershell
+docker compose --env-file .\.env -f .\infra\docker\docker-compose.yml ps
+```
+
+### Persistencia y disponibilidad de PostgreSQL
+
+PostgreSQL utiliza el volumen persistente `sumaq_pgdata`, que conserva los datos al detener o recrear los contenedores.
+
+El servicio cuenta con un healthcheck basado en `pg_isready`. La API espera a que PostgreSQL esté saludable antes de iniciar.
+
+Para consultar el estado de salud de PostgreSQL:
+
+```powershell
+docker inspect sumaq-db --format '{{json .State.Health}}'
+```
+
+**Importante:** no utilizar `docker compose down -v` si se desea conservar los datos de la base de datos.
+
+### Configuración de conexiones
+
+- `DATABASE_URL`: conexión principal utilizada por la aplicación.
+- `DATABASE_DOCKER_URL`: dirección de PostgreSQL utilizada por la API dentro de Docker, mediante el nombre del servicio `db`.
+- `DATABASE_READ_URL`: conexión opcional para una futura réplica de solo lectura.
+
+La configuración contempla una conexión de lectura independiente, pero actualmente no existe una réplica PostgreSQL desplegada en el entorno local.
+
+### Verificación de la API
+
+Comprobar el endpoint de salud directamente:
+
+```powershell
+Invoke-WebRequest http://localhost:8000/health -UseBasicParsing
+```
+
+Comprobar el acceso a través de Nginx:
+
+```powershell
+Invoke-WebRequest http://localhost/health -UseBasicParsing
+```
+
+Ambas solicitudes deben devolver el código HTTP 200.
+
+### Documentación interactiva
+
+- Swagger: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+### Consulta de logs
+
+Logs de la API:
+
+```powershell
+docker compose --env-file .\.env -f .\infra\docker\docker-compose.yml logs -f api
+```
+
+Logs de PostgreSQL:
+
+```powershell
+docker compose --env-file .\.env -f .\infra\docker\docker-compose.yml logs -f db
+```
+
+Logs de Nginx:
+
+```powershell
+docker compose --env-file .\.env -f .\infra\docker\docker-compose.yml logs -f nginx
+```
+
+### Detener los servicios
+
+Para detener los contenedores sin eliminar el volumen de PostgreSQL:
+
+```powershell
+docker compose --env-file .\.env -f .\infra\docker\docker-compose.yml down
+```
+
+Para iniciar nuevamente los servicios:
+
+```powershell
+docker compose --env-file .\.env -f .\infra\docker\docker-compose.yml up -d
+```
 
 ---
 
 ## Licencia
 
-Proyecto privado — Sistema SUMAQ Hotel  
+Proyecto privado — Sistema SUMAQ Hotel
+
 Todos los derechos reservados.
