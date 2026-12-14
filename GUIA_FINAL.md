@@ -1,81 +1,151 @@
-# Sumaq (SIGH): guía final
+# Guía paso a paso para inicializar SUMAQ
 
-## 1. Ejecutar (requiere Docker)
-    cd SIGH-Sumaq_Ing_software1-m3/mvp_SGH
-    cp .env.example .env
+Esta guía inicia el MVP local con Docker Desktop. Los comandos están escritos para PowerShell y se ejecutan en Windows.
 
-En `.env` completar POSTGRES_USER, POSTGRES_PASSWORD, DATABASE_URL (con los mismos datos),
-JWT_SECRET (mínimo 32 caracteres) y SEED_PASSWORD (mínimo 8).
+## Antes de comenzar
 
-    cd infra/docker
-    docker compose up --build -d
-    docker compose exec api python -m scripts.seed
+- Instala Docker Desktop y ábrelo.
+- Espera hasta que Docker indique que el motor está activo.
+- Ten la carpeta del repositorio SIGH-Sumaq_Ing_software1-m3 disponible.
+- No compartas el archivo .env: contiene contraseñas y claves locales.
 
-Consola: http://localhost:8080
-Usuarios: iris.p@example.org (admin), recepcion@sumaq.hotel, caja@sumaq.hotel,
-limpieza@sumaq.hotel. Clave: el valor de SEED_PASSWORD.
+## Paso 1. Abre PowerShell en la carpeta del repositorio
 
-Si ya lo había levantado antes: `docker compose up --build -d` aplica las migraciones nuevas.
+En PowerShell, entra a la carpeta raíz del repositorio. Si PowerShell ya está abierto allí, ejecuta:
 
-### Producción con HTTPS y copias de seguridad
-Necesita un servidor con Docker, un dominio que apunte a su IP y los puertos 80 y 443 abiertos.
-En `.env`: ENVIRONMENT=production, DEBUG=false, DOMINIO=su-dominio, WEB_BIND=127.0.0.1:8080
-y claves fuertes. Desde `infra/docker`:
+```powershell
+Set-Location .\mvp_SGH
+```
 
-    docker compose --env-file ../../.env -f docker-compose.yml -f docker-compose.prod.yml up --build -d
 
-El seed crea huéspedes y reservas ficticios: no usarlo en producción.
-No hay todavía un comando para crear el primer administrador sin el seed.
+Al terminar, la ruta debe terminar en \mvp_SGH.
 
-Las copias quedan en `infra/docker/backups` (una diaria, se borran las antiguas tras 7 días).
-Copiarlas además fuera del servidor. Restaurar (reemplaza los datos actuales):
+## Paso 2. Crea y configura .env
 
-    docker compose stop api
-    docker compose exec -T db sh -c 'pg_restore --clean --if-exists -U $POSTGRES_USER -d $POSTGRES_DB' < backups/ARCHIVO.dump
-    docker compose start api
+Crea la configuración local solo si todavía no existe:
 
-## 2. Demostración (casos de uso)
-| # | Usuario | Acción | Resultado esperado |
-|---|---|---|---|
-| 1 | recepción | Tablero | 1 llegada de hoy |
-| 2 | recepción | Reservas → Check-in de Ana Quispe | Aparece el cargo de alojamiento |
-| 3 | recepción | Estadías → Check-out sin pagar | Rechazo: saldo pendiente |
-| 4 | recepción | Pagar el saldo y Check-out | Nace una tarea de limpieza |
-| 5 | limpieza | Limpieza → Lista (habitación 101) | La habitación queda disponible |
-| 6 | recepción | Dos reservas de la misma habitación y fechas | La segunda se rechaza |
-| 7 | caja | Ingresar | Solo ve Estadías |
-| 8 | admin | Catálogo, Equipo, Bitácora | Altas y registro de acciones |
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+```
 
-Hacer el seed el mismo día de la demostración: las fechas son relativas a ese día.
-Para reiniciar los datos: `docker compose down -v` y repetir la sección 1.
 
-## 3. Rutas principales (prefijo /api/v1, documentación en /docs de la API)
-- POST /auth/login
-- /usuarios, /tipos, /habitaciones, /habitaciones/disponibles, /huespedes, /reservas
-- POST /reservas/{id}/confirmar, cancelar, no-show, checkin/
-- /estadias, /estadias/{id}/pagos, consumos, checkout
-- /productos, /tareas, /tablero, /bitacora
+En Notepad, reemplaza los valores de ejemplo:
 
-`GUIA_PRUEBAS_CASOS_DE_USO.md` es la guía antigua y usa rutas que ya no existen: usar la sección 2.
-La API ya no publica el puerto 8000; para ver /docs hay que agregar `ports: ["8000:8000"]` en compose.
+1. Define POSTGRES_USER y POSTGRES_PASSWORD.
+2. En DATABASE_URL, escribe los mismos datos antes de @db:5432/sumaq_hotel. Ejemplo de formato: postgresql+asyncpg://USUARIO:CLAVE@db:5432/sumaq_hotel.
+3. Sustituye JWT_SECRET por una clave aleatoria de 32 bytes o más. Puedes generarla en PowerShell y copiar el resultado a .env:
+```powershell
+$secretBytes = New-Object byte[] 32
+$secureRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$secureRandom.GetBytes($secretBytes)
+$jwtSecret = [System.BitConverter]::ToString($secretBytes).Replace("-", "").ToLowerInvariant()
+$secureRandom.Dispose()
+$jwtSecret
+```
 
-## 4. Verificado
-- Cambio de clave, desactivación y bloqueo tras 5 intentos fallidos (pruebas automáticas).
-- Volcado y restauración con pg_dump y pg_restore en PostgreSQL local.
-- 29 pruebas automáticas pasan y 1 se omite.
-- PostgreSQL 16: migraciones, seed, 5 reservas simultáneas (solo 1 aceptada), datos tras reiniciar la API.
-- Navegador (Chromium): 8 pestañas como admin, check-in, pago, check-out y limpieza.
-- **No probado:** Docker Compose, Nginx, Caddy/HTTPS, el servicio de copias y el flujo de CI.
+4. Define SEED_PASSWORD con una contraseña de al menos 8 caracteres. La usarás para entrar con las cuentas iniciales.
+5. Para trabajar en la red local, conserva WEB_BIND=0.0.0.0:8083.
 
-## 5. Diferencias con la guía original
-- Los 5 módulos en memoria se reemplazaron por `app/modules/hotel`, con la lógica en las rutas.
-- La consola es HTML + JavaScript, no React + TypeScript.
-- La bitácora no es inmutable y no registra inicios de sesión.
+Guarda el archivo. No cambies la contraseña de PostgreSQL de un volumen que ya fue inicializado sin seguir la nota de diagnóstico al final.
 
-## 6. Pendiente
-Primer administrador sin seed y pruebas con usuarios. El bloqueo de intentos se guarda en memoria
-(se reinicia con la API) y permite que alguien bloquee a propósito una cuenta por 15 minutos.
+## Paso 3. Valida la configuración e inicia Docker Compose
 
-Fase 2:
-Web de huéspedes, app Flutter de limpieza, pagos reales (Yape, Plin, Stripe),
-seguridad por filas en PostgreSQL, auditoría inmutable y copias de seguridad.
+Desde mvp_SGH, ejecuta:
+
+```powershell
+Set-Location .\infra\docker
+docker compose --env-file ..\..\.env config --quiet
+docker compose --env-file ..\..\.env up -d --build
+```
+
+
+El primer inicio puede tardar mientras Docker descarga imágenes y construye la API. La API ejecuta las migraciones automáticamente antes de iniciar.
+
+Comprueba que los servicios estén arriba:
+
+```powershell
+docker compose --env-file ..\..\.env ps
+docker compose --env-file ..\..\.env logs --tail 50 api
+```
+
+
+Espera a que la API termine de iniciar antes de continuar.
+
+## Paso 4. Crea las cuentas iniciales y datos de demostración
+
+Ejecuta una sola vez:
+
+```powershell
+docker compose --env-file ..\..\.env exec api python -m scripts.seed
+```
+
+
+El seed crea un hotel de demostración con cuatro cuentas, tipos de habitación, 12 habitaciones, reservas y productos. Todas las cuentas usan el valor de SEED_PASSWORD configurado en el paso 2.
+
+| Perfil | Correo |
+|---|---|
+| Administración | iris.p@example.org |
+| Recepción | recepcion@sumaq.hotel |
+| Caja | caja@sumaq.hotel |
+| Limpieza | limpieza@sumaq.hotel |
+
+Si la base ya tiene un hotel, el seed indica que ya existe y no reemplaza ni vuelve a cargar sus datos.
+
+## Paso 5. Abre las aplicaciones
+
+En la laptop:
+
+- Web del personal: http://localhost:8083
+- Web de reservas de huéspedes: http://localhost:8082
+
+En la web del personal, inicia sesión con el correo del perfil y la contraseña SEED_PASSWORD. La web de huéspedes no necesita iniciar sesión.
+
+Para administrar el catálogo, crea o modifica tipos y habitaciones desde la web del personal. La web pública lee el mismo catálogo de la base de datos y actualiza los resultados y el calendario cada 20 segundos mientras la página está abierta.
+
+## Paso 6. Prueba desde un celular en la misma red Wi-Fi
+
+1. Conecta el celular y la laptop a la misma red Wi-Fi.
+2. En la laptop, ejecuta ipconfig y busca la dirección IPv4 del adaptador Wi-Fi activo.
+3. En el celular, abre http://DIRECCION-IP-DE-LA-LAPTOP:8082 para la web de reservas. Para la web del personal, usa el puerto 8083.
+4. Si Windows bloquea la conexión, permite los puertos TCP 8082 y 8083 en el perfil de red privada del Firewall. No desactives el firewall.
+
+La IP puede cambiar cuando te conectes a otra red o reinicies el router; vuelve a consultarla con ipconfig si deja de abrir.
+
+## Paso 7. Detén y vuelve a iniciar el sistema
+
+Para apagar los contenedores sin borrar habitaciones, reservas ni cuentas:
+
+```powershell
+docker compose --env-file ..\..\.env down
+```
+
+
+Para volver a encenderlos, desde la misma carpeta:
+
+```powershell
+docker compose --env-file ..\..\.env up -d
+```
+
+
+Los datos permanecen en el volumen pgdata.
+
+### Empezar de cero
+
+Este comando elimina el volumen de PostgreSQL y, por tanto, borra todos los usuarios, habitaciones, reservas y demás datos guardados:
+
+```powershell
+docker compose --env-file ..\..\.env down -v
+```
+
+
+Después de eliminarlo, vuelve a iniciar con el Paso 3 y ejecuta otra vez el seed del Paso 4. No ejecutes down -v si necesitas conservar información.
+
+## Diagnóstico rápido
+
+- **Error de Docker API o daemon:** abre Docker Desktop y espera a que el motor esté listo; luego repite el comando.
+- **“No configuration file provided”:** confirma que estás en mvp_SGH\infra\docker.
+- **No abre la web en la laptop:** revisa docker compose ps; personal usa el puerto 8083, reservas usa 8082.
+- **No abre desde el celular:** confirma que ambos dispositivos están en la misma Wi-Fi y revisa la regla del firewall para red privada.
+- **La base rechaza las credenciales después de haberla usado antes:** PostgreSQL conserva el usuario y la contraseña del primer inicio del volumen. Restaura esos valores en .env; editar la plantilla no cambia las credenciales ya guardadas.
+

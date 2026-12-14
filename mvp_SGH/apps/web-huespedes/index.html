@@ -172,6 +172,8 @@
     const lookupResult = $('#lookup-result');
     const roomPhotos = ['assets/habitacion-anden.png', 'assets/habitacion-sumaq.png'];
     let currentSearch = null;
+    let lastAvailabilitySnapshot = null;
+    let availabilityRefreshInFlight = false;
     let statusTimer = null;
     let activeBooking = null;
     const BOOKING_SESSION_KEY = 'sumaq-reserva-seguimiento';
@@ -262,7 +264,7 @@
         ? 'Elige la llegada. Los días sin habitaciones disponibles no se pueden seleccionar.'
         : `Llegada: ${formatDate(arrival)}. Elige una salida que mantenga una habitación libre durante toda la estadía.`;
     }
-    async function loadCalendarAvailability() {
+    async function loadCalendarAvailability(silent = false) {
       const token = ++calendarLoadToken;
       const year = calendarMonth.getFullYear();
       const month = calendarMonth.getMonth();
@@ -270,17 +272,19 @@
       const dias = new Date(year, month + 1, 0).getDate();
       const params = new URLSearchParams({ desde, dias: String(dias), huespedes: $('#huespedes').value });
       if (calendarStep === 'departure' && $('#entrada').value) params.set('entrada', $('#entrada').value);
-      calendarAvailability = new Map();
-      $('#calendar-month').textContent = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' }).format(calendarMonth);
-      $('#calendar-days').innerHTML = '<p class="calendar-loading">Consultando disponibilidad…</p>';
+      if (!silent) {
+        calendarAvailability = new Map();
+        $('#calendar-month').textContent = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' }).format(calendarMonth);
+        $('#calendar-days').innerHTML = '<p class="calendar-loading">Consultando disponibilidad…</p>';
+      }
       try {
-        const data = await api(`/calendario?${params}`);
+        const data = await api('/calendario?' + params.toString());
         if (token !== calendarLoadToken) return;
-        calendarAvailability = new Map(data.fechas.map(item => [item.fecha, Number(item.habitaciones_disponibles)]));
+        calendarAvailability = new Map(data.fechas.map((item) => [item.fecha, Number(item.habitaciones_disponibles)]));
         renderCalendar();
       } catch (error) {
         if (token !== calendarLoadToken) return;
-        $('#calendar-days').innerHTML = `<p class="calendar-loading">${escapeHtml(error.message)}</p>`;
+        if (!silent) $('#calendar-days').innerHTML = '<p class="calendar-loading">' + escapeHtml(error.message) + '</p>';
       }
     }
     function openCalendar(step) {
@@ -424,6 +428,84 @@
         </div>
       </article>`;
     }
+    function roomSearchParams(search) {
+      return new URLSearchParams({
+        entrada: search.fecha_entrada,
+        salida: search.fecha_salida,
+        huespedes: String(search.numero_huespedes),
+      });
+    }
+    function availabilitySnapshot(rooms) {
+      return JSON.stringify(rooms.map((room) => [
+        room.id, room.numero, room.tipo, room.capacidad, room.noches,
+        room.tarifa_noche, room.total, room.moneda || 'PEN',
+      ]));
+    }
+    function renderAvailableRooms(rooms) {
+      if (!rooms.length) {
+        results.innerHTML = '<div class="notice">No hay habitaciones disponibles para estas fechas y cantidad de huéspedes.</div>';
+        return;
+      }
+      const nights = rooms[0].noches;
+      const guestCount = currentSearch.numero_huespedes;
+      results.innerHTML = '<div class="results-title"><div><h3>Habitaciones disponibles</h3><p>' +
+        nights + ' ' + (nights === 1 ? 'noche' : 'noches') + ' · ' +
+        guestCount + ' ' + (guestCount === 1 ? 'huésped' : 'huéspedes') +
+        '</p></div><p>Disponibilidad actualizada automáticamente cada 20 segundos</p></div><div class="room-grid">' +
+        rooms.map(roomCard).join('') + '</div>';
+      results.querySelectorAll('.choose-room').forEach((button) => button.addEventListener('click', () => {
+        const selected = { id: button.dataset.room, tipo: button.dataset.type, numero: button.dataset.number, total: Number(button.dataset.total), currency: button.dataset.currency };
+        guestForm.elements.habitacion_id.value = selected.id;
+        guestForm.elements.fecha_entrada.value = currentSearch.fecha_entrada;
+        guestForm.elements.fecha_salida.value = currentSearch.fecha_salida;
+        guestForm.elements.numero_huespedes.value = currentSearch.numero_huespedes;
+        $('#selected-summary').textContent = 'Habitación ' + selected.numero + ' · ' + selected.tipo +
+          ' · Total estimado ' + money(selected.total, selected.currency) +
+          '. La reserva quedará pendiente de confirmación.';
+        guestWrap.classList.add('visible');
+        confirmation.classList.remove('visible');
+        guestWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }));
+    }
+    async function refreshCurrentAvailability() {
+      if (!currentSearch || document.visibilityState !== 'visible' || !results.classList.contains('visible') || confirmation.classList.contains('visible') || searchButton.disabled || availabilityRefreshInFlight) return;
+      const requestedSearch = currentSearch;
+      const selectedId = guestWrap.classList.contains('visible')
+        ? String(guestForm.elements.habitacion_id.value)
+        : '';
+      availabilityRefreshInFlight = true;
+      try {
+        const rooms = await api('/habitaciones?' + roomSearchParams(requestedSearch).toString());
+        if (requestedSearch !== currentSearch) return;
+        const snapshot = availabilitySnapshot(rooms);
+        if (snapshot === lastAvailabilitySnapshot) return;
+        lastAvailabilitySnapshot = snapshot;
+        renderAvailableRooms(rooms);
+        if (rooms.length) searchMessage.hidden = true;
+        else if (selectedId) {
+          guestWrap.classList.remove('visible');
+          showMessage(searchMessage, 'La habitación elegida dejó de estar disponible. Tus datos siguen en el formulario; elige otra habitación para continuar.', 'error');
+        } else {
+          showMessage(searchMessage, 'La disponibilidad cambió y ya no hay habitaciones para esta búsqueda.', 'error');
+        }
+        if (selectedId && rooms.length) {
+          const selected = rooms.find((room) => String(room.id) === selectedId);
+          if (!selected) {
+            guestWrap.classList.remove('visible');
+            showMessage(searchMessage, 'La habitación elegida dejó de estar disponible. Tus datos siguen en el formulario; elige otra habitación para continuar.', 'error');
+          } else {
+            const currency = selected.moneda || 'PEN';
+            $('#selected-summary').textContent = 'Habitación ' + selected.numero + ' · ' + selected.tipo +
+              ' · Total estimado ' + money(selected.total, currency) +
+              '. La reserva quedará pendiente de confirmación.';
+          }
+        }
+      } catch {
+        // Si falla una actualización en segundo plano, se conserva la disponibilidad ya mostrada.
+      } finally {
+        availabilityRefreshInFlight = false;
+      }
+    }
     searchForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!$('#entrada').value || !$('#salida').value || $('#salida').value <= $('#entrada').value) {
@@ -438,27 +520,16 @@
       searchMessage.hidden = true;
       searchButton.disabled = true;
       searchButton.textContent = 'Buscando…';
-      const params = new URLSearchParams({ entrada: $('#entrada').value, salida: $('#salida').value, huespedes: $('#huespedes').value });
       currentSearch = { fecha_entrada: $('#entrada').value, fecha_salida: $('#salida').value, numero_huespedes: Number($('#huespedes').value) };
+      lastAvailabilitySnapshot = null;
       try {
-        const rooms = await api(`/habitaciones?${params}`);
+        const rooms = await api('/habitaciones?' + roomSearchParams(currentSearch).toString());
+        lastAvailabilitySnapshot = availabilitySnapshot(rooms);
+        renderAvailableRooms(rooms);
         if (!rooms.length) {
           showMessage(searchMessage, 'No encontramos habitaciones para esas fechas y cantidad de huéspedes. Prueba con otras fechas.', '');
           return;
         }
-        const nights = rooms[0].noches;
-        results.innerHTML = `<div class="results-title"><div><h3>Habitaciones disponibles</h3><p>${nights} ${nights === 1 ? 'noche' : 'noches'} · ${currentSearch.numero_huespedes} ${currentSearch.numero_huespedes === 1 ? 'huésped' : 'huéspedes'}</p></div><p>Elige el espacio ideal para tu viaje</p></div><div class="room-grid">${rooms.map(roomCard).join('')}</div>`;
-        results.querySelectorAll('.choose-room').forEach((button) => button.addEventListener('click', () => {
-          const selected = { id: button.dataset.room, tipo: button.dataset.type, numero: button.dataset.number, total: Number(button.dataset.total), currency: button.dataset.currency };
-          guestForm.elements.habitacion_id.value = selected.id;
-          guestForm.elements.fecha_entrada.value = currentSearch.fecha_entrada;
-          guestForm.elements.fecha_salida.value = currentSearch.fecha_salida;
-          guestForm.elements.numero_huespedes.value = currentSearch.numero_huespedes;
-          $('#selected-summary').textContent = `Habitación ${selected.numero} · ${selected.tipo} · Total estimado ${money(selected.total, selected.currency)}. La reserva quedará pendiente de confirmación.`;
-          guestWrap.classList.add('visible');
-          confirmation.classList.remove('visible');
-          guestWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }));
       } catch (error) {
         showMessage(searchMessage, error.message, 'error');
       } finally {
@@ -467,6 +538,16 @@
       }
     });
 
+    setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      refreshCurrentAvailability();
+      if (!$('#availability-calendar').hidden) loadCalendarAvailability(true);
+    }, 20000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      refreshCurrentAvailability();
+      if (!$('#availability-calendar').hidden) loadCalendarAvailability(true);
+    });
     guestForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       const submit = $('#submit-button');
